@@ -1,0 +1,219 @@
+﻿@rendermode InteractiveServer
+@page "/predict"
+
+@using LaptopPrice.Api.Models
+@using System.Net.Http.Json
+
+@inject IHttpClientFactory ClientFactory
+
+<PageTitle>Laptop Price Prediction</PageTitle>
+
+<div class="container mt-4">
+
+    <EditForm Model="@model" OnValidSubmit="PredictPriceAsync">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="card shadow-lg">
+            <div class="card-header bg-dark text-white">
+                <h4 class="mb-0">💻 Laptop Price Prediction</h4>
+            </div>
+
+            <div class="card-body">
+
+                <!-- ================= Hardware ================= -->
+                <fieldset class="border p-3 mb-3">
+                    <legend class="fw-bold px-2">Hardware</legend>
+
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">CPU</label>
+                            <InputSelect class="form-select" @bind-Value="model.Cpu">
+                                <option value="">Select CPU</option>
+                                <option>i3</option>
+                                <option>i5</option>
+                                <option>i7</option>
+                                <option>i9</option>
+                                <option>Ryzen 5</option>
+                                <option>Ryzen 7</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => model.Cpu)" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">CPU Speed (GHz)</label>
+                            <InputNumber class="form-control"
+                                         step="0.1"
+                                         @bind-Value="model.CpuSpeed" />
+                            <ValidationMessage For="@(() => model.CpuSpeed)" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">GPU</label>
+                            <InputSelect class="form-select" @bind-Value="model.Gpu">
+                                <option value="">Select GPU</option>
+                                <option>Intel</option>
+                                <option>NVIDIA</option>
+                                <option>AMD</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => model.Gpu)" />
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- ================= Memory ================= -->
+                <fieldset class="border p-3 mb-3">
+                    <legend class="fw-bold px-2">Memory</legend>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">RAM Type</label>
+                            <InputSelect class="form-select" @bind-Value="model.RamType">
+                                <option value="">Select RAM Type</option>
+                                <option>DDR4</option>
+                                <option>DDR5</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => model.RamType)" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">RAM (GB)</label>
+
+                            <input type="range"
+                                   class="form-range"
+                                   min="4"
+                                   max="64"
+                                   step="4"
+                                   @bind="model.RamGb" />
+
+                            <div class="text-muted">
+                                @model.RamGb GB
+                            </div>
+
+                            <ValidationMessage For="@(() => model.RamGb)" />
+                        </div>
+
+                    </div>
+                </fieldset>
+
+                <!-- ================= Display & Storage ================= -->
+                <fieldset class="border p-3 mb-3">
+                    <legend class="fw-bold px-2">Display & Storage</legend>
+
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Screen Size</label>
+                            <InputNumber class="form-control"
+                                         step="0.1"
+                                         @bind-Value="model.ScreenSize" />
+                            <ValidationMessage For="@(() => model.ScreenSize)" />
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Storage (GB)</label>
+                            <InputNumber class="form-control"
+                                         @bind-Value="model.StorageGb" />
+                            <ValidationMessage For="@(() => model.StorageGb)" />
+                        </div>
+
+                        <div class="col-md-4 d-flex align-items-center">
+                            <div class="form-check mt-4">
+                                <InputCheckbox class="form-check-input"
+                                               @bind-Value="model.IsSSD" />
+                                <label class="form-check-label">SSD</label>
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- ================= Weight ================= -->
+                <div class="mb-3">
+                    <label class="form-label">Weight (kg)</label>
+                    <InputNumber class="form-control"
+                                 step="0.1"
+                                 @bind-Value="model.Weight" />
+                    <ValidationMessage For="@(() => model.Weight)" />
+                </div>
+
+                <!-- ================= Actions ================= -->
+                <div class="d-flex gap-2 mt-4">
+                    <button class="btn btn-primary" type="submit" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm"></span>
+                            <span class="ms-2">Predicting...</span>
+                        }
+                        else
+                        {
+                            <span>Predict Price</span>
+                        }
+                    </button>
+
+                    <button class="btn btn-outline-secondary" type="button" @onclick="Reset">
+                        Reset
+                    </button>
+                </div>
+
+                <!-- ================= Result ================= -->
+                @if (price != null)
+                {
+                    <div class="alert alert-success mt-4">
+                        <h5>✅ Predicted Price</h5>
+                        <strong>@price.Value.ToString("N0") $</strong>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(error))
+                {
+                    <div class="alert alert-danger mt-3">@error</div>
+                }
+
+            </div>
+        </div>
+    </EditForm>
+</div>
+
+
+@code {
+
+    private LaptopData model = new();
+    private float? price;
+    private bool isLoading;
+    private string? error;
+
+    private async Task PredictPriceAsync()
+    {
+        error = null;
+        price = null;
+        isLoading = true;
+
+        try
+        {
+            var client = ClientFactory.CreateClient("Api");
+            var response = await client.PostAsJsonAsync("api/predict", model);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                error = "Prediction failed. Please check input values.";
+                return;
+            }
+
+            price = await response.Content.ReadFromJsonAsync<float>();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Reset()
+    {
+        model = new LaptopData();
+        price = null;
+        error = null;
+    }
+}
